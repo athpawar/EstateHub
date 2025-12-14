@@ -1,0 +1,754 @@
+===============================================================================
+                        ESTATEHUB DATABASE STRUCTURE
+                           Comprehensive Documentation
+===============================================================================
+
+OVERVIEW
+========
+The EstateHub database (estatehub) is designed to support a complete real estate 
+platform with user management, property listings, token-based reservations, 
+full property purchases, and administrative features. The database follows 
+normalized design principles with proper relationships and constraints.
+
+DATABASE CREATION
+=================
+CREATE DATABASE IF NOT EXISTS estatehub;
+USE estatehub;
+
+Purpose: Creates the main database for the EstateHub application
+- Uses IF NOT EXISTS to prevent errors if database already exists
+- Sets the active database context for subsequent operations
+
+===============================================================================
+                                TABLE ANALYSIS
+===============================================================================
+
+1. USERS TABLE
+==============
+Purpose: Stores user accounts for both customers and administrators
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(100) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  phone VARCHAR(15),
+  role ENUM('admin','customer') DEFAULT 'customer',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+FIELD ANALYSIS:
+--------------
+id: 
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each user
+  - Auto-incrementing ensures unique values
+  - Used as foreign key in other tables
+
+name:
+  - Type: VARCHAR(100) NOT NULL
+  - Purpose: User's full name for display and identification
+  - Required field (NOT NULL)
+  - 100 characters sufficient for most names
+
+email:
+  - Type: VARCHAR(100) UNIQUE NOT NULL
+  - Purpose: User's email address for login and communication
+  - UNIQUE constraint prevents duplicate accounts
+  - Used as primary login identifier
+  - NOT NULL ensures every user has email
+
+password_hash:
+  - Type: VARCHAR(255) NOT NULL
+  - Purpose: Stores hashed password for security
+  - 255 characters accommodates PHP password_hash() output
+  - Never stores plain text passwords
+  - Uses bcrypt hashing algorithm
+
+phone:
+  - Type: VARCHAR(15)
+  - Purpose: User's phone number for contact
+  - Optional field (nullable)
+  - 15 characters handles international formats
+
+role:
+  - Type: ENUM('admin','customer') DEFAULT 'customer'
+  - Purpose: Defines user access level and permissions
+  - Only two roles: admin (full access) and customer (limited access)
+  - Defaults to 'customer' for new registrations
+  - Controls access to admin panel features
+
+created_at:
+  - Type: TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Purpose: Records when user account was created
+  - Automatically set on record insertion
+  - Used for user analytics and account management
+
+DEFAULT DATA:
+------------
+INSERT INTO users (name,email,password_hash,phone,role) VALUES
+('Admin','admin@estate.com','$2y$10$1u8Rjv7pPj3Wc6JbTQfH7ecxFzyXz4C8o9m9e0l1uBv8j3KfYHf2e','', 'admin');
+
+- Creates default admin account
+- Email: admin@estate.com
+- Password: Admin@12345 (hashed)
+- Role: admin (full system access)
+
+2. PROPERTIES TABLE
+===================
+Purpose: Stores all property listings with comprehensive details
+
+CREATE TABLE IF NOT EXISTS properties (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(200),
+  description TEXT,
+  address TEXT,
+  city VARCHAR(100),
+  property_type ENUM('flat','villa','plot','apartment'),
+  status ENUM('for_sale','sold','blocked') DEFAULT 'for_sale',
+  bedrooms INT,
+  bathrooms INT,
+  area_sqft INT,
+  main_price DECIMAL(12,2),
+  token_amount DECIMAL(10,2),
+  image_main VARCHAR(255),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each property
+  - Referenced by property_images, token_payments, property_purchases
+
+title:
+  - Type: VARCHAR(200)
+  - Purpose: Property name/title for listings
+  - 200 characters allows descriptive titles
+  - Used in search functionality
+
+description:
+  - Type: TEXT
+  - Purpose: Detailed property description
+  - TEXT type allows long descriptions (up to 65,535 characters)
+  - Supports rich property details
+
+address:
+  - Type: TEXT
+  - Purpose: Complete property address
+  - TEXT type accommodates long addresses
+  - Used for location information
+
+city:
+  - Type: VARCHAR(100)
+  - Purpose: Property city for filtering and search
+  - Indexed field for performance
+  - Used in location-based searches
+
+property_type:
+  - Type: ENUM('flat','villa','plot','apartment')
+  - Purpose: Categorizes property types
+  - Controlled vocabulary ensures data consistency
+  - Used for filtering and search
+
+status:
+  - Type: ENUM('for_sale','sold','blocked') DEFAULT 'for_sale'
+  - Purpose: Property availability status
+  - for_sale: Available for purchase
+  - sold: Already purchased (hidden from public)
+  - blocked: Temporarily unavailable
+  - Defaults to 'for_sale' for new listings
+
+bedrooms:
+  - Type: INT
+  - Purpose: Number of bedrooms
+  - Used for property specifications
+  - 0 for plots (no bedrooms)
+
+bathrooms:
+  - Type: INT
+  - Purpose: Number of bathrooms
+  - Used for property specifications
+  - 0 for plots (no bathrooms)
+
+area_sqft:
+  - Type: INT
+  - Purpose: Property area in square feet
+  - Used for property specifications and comparisons
+  - Important for pricing calculations
+
+main_price:
+  - Type: DECIMAL(12,2)
+  - Purpose: Property selling price in rupees
+  - DECIMAL ensures precise financial calculations
+  - 12 digits total, 2 decimal places
+  - Supports prices up to ₹99,99,99,99,999.99
+
+token_amount:
+  - Type: DECIMAL(10,2)
+  - Purpose: Custom token amount for specific properties
+  - Overrides global token settings when set
+  - NULL or 0 uses global token calculation
+  - 10 digits total, 2 decimal places
+
+image_main:
+  - Type: VARCHAR(255)
+  - Purpose: Path to main property image
+  - Used for property cards and listings
+  - Points to uploaded image file
+
+created_at:
+  - Type: TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Purpose: Property listing creation date
+  - Used for sorting (newest first)
+  - Analytics and reporting
+
+3. PROPERTY_IMAGES TABLE
+========================
+Purpose: Stores multiple images for each property (one-to-many relationship)
+
+CREATE TABLE IF NOT EXISTS property_images (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  property_id INT,
+  image_path VARCHAR(255),
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each image record
+
+property_id:
+  - Type: INT
+  - Purpose: Links image to specific property
+  - Foreign key to properties.id
+  - Enables one property to have multiple images
+
+image_path:
+  - Type: VARCHAR(255)
+  - Purpose: File path to uploaded image
+  - Points to actual image file in uploads directory
+
+FOREIGN KEY CONSTRAINT:
+----------------------
+FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE
+- Ensures referential integrity
+- CASCADE delete removes all images when property is deleted
+- Prevents orphaned image records
+
+4. TOKEN_SETTINGS TABLE
+=======================
+Purpose: Global configuration for token amount calculations
+
+CREATE TABLE IF NOT EXISTS token_settings (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  default_token_amount DECIMAL(10,2) DEFAULT 5000,
+  is_percentage TINYINT(1) DEFAULT 0,
+  percentage_value DECIMAL(5,2) DEFAULT 5.00,
+  updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for settings record
+
+default_token_amount:
+  - Type: DECIMAL(10,2) DEFAULT 5000
+  - Purpose: Fixed token amount when not using percentage
+  - Defaults to ₹5,000
+  - Used when is_percentage = 0
+
+is_percentage:
+  - Type: TINYINT(1) DEFAULT 0
+  - Purpose: Boolean flag for calculation method
+  - 0 = Use fixed amount (default_token_amount)
+  - 1 = Use percentage calculation
+  - Controls token calculation logic
+
+percentage_value:
+  - Type: DECIMAL(5,2) DEFAULT 5.00
+  - Purpose: Percentage for token calculation
+  - Defaults to 5.00% of property price
+  - Used when is_percentage = 1
+  - 5 digits total, 2 decimal places (allows up to 999.99%)
+
+updated_at:
+  - Type: TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
+  - Purpose: Tracks when settings were last modified
+  - Automatically updates on record changes
+  - NULL initially, set on first update
+
+DEFAULT DATA:
+------------
+INSERT INTO token_settings (default_token_amount,is_percentage,percentage_value) VALUES (5000,0,5.00);
+- Sets initial configuration: ₹5,000 fixed token amount
+- Percentage mode disabled (is_percentage = 0)
+- Percentage value set to 5.00% for future use
+
+5. TOKEN_PAYMENTS TABLE
+=======================
+Purpose: Records token payments made by customers to reserve properties
+
+CREATE TABLE IF NOT EXISTS token_payments (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT,
+  property_id INT,
+  token_amount DECIMAL(10,2),
+  status ENUM('pending','success','failed') DEFAULT 'pending',
+  payment_reference VARCHAR(50),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each payment
+  - Referenced by property_purchases table
+
+user_id:
+  - Type: INT
+  - Purpose: Links payment to specific user
+  - Foreign key to users.id
+  - Identifies who made the payment
+
+property_id:
+  - Type: INT
+  - Purpose: Links payment to specific property
+  - Foreign key to properties.id
+  - Identifies which property was reserved
+
+token_amount:
+  - Type: DECIMAL(10,2)
+  - Purpose: Actual amount paid as token
+  - Records the exact token amount at time of payment
+  - May differ from current token settings
+
+status:
+  - Type: ENUM('pending','success','failed') DEFAULT 'pending'
+  - Purpose: Payment processing status
+  - pending: Payment initiated but not confirmed
+  - success: Payment completed successfully
+  - failed: Payment processing failed
+  - Only 'success' payments allow property purchase
+
+payment_reference:
+  - Type: VARCHAR(50)
+  - Purpose: Unique payment reference number
+  - Generated for each payment (e.g., TKN123ABC456)
+  - Used for payment tracking and customer support
+
+created_at:
+  - Type: TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Purpose: Payment timestamp
+  - Used for payment history and analytics
+
+FOREIGN KEY CONSTRAINTS:
+-----------------------
+FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE
+- Maintains referential integrity
+- CASCADE deletes remove payments when user/property deleted
+- Prevents orphaned payment records
+
+6. CONTACT_MESSAGES TABLE
+=========================
+Purpose: Stores customer inquiries and contact form submissions
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(100) NOT NULL,
+  phone VARCHAR(15),
+  subject VARCHAR(100) NOT NULL,
+  message TEXT NOT NULL,
+  status ENUM('new','read','replied') DEFAULT 'new',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each message
+
+name:
+  - Type: VARCHAR(100) NOT NULL
+  - Purpose: Sender's name
+  - Required for personalized responses
+
+email:
+  - Type: VARCHAR(100) NOT NULL
+  - Purpose: Sender's email for replies
+  - Required for communication
+
+phone:
+  - Type: VARCHAR(15)
+  - Purpose: Optional phone number
+  - Allows phone-based follow-up
+
+subject:
+  - Type: VARCHAR(100) NOT NULL
+  - Purpose: Message subject/topic
+  - Required for message categorization
+
+message:
+  - Type: TEXT NOT NULL
+  - Purpose: Full message content
+  - Required field for inquiry details
+
+status:
+  - Type: ENUM('new','read','replied') DEFAULT 'new'
+  - Purpose: Message handling status
+  - new: Unread message (default)
+  - read: Message viewed by admin
+  - replied: Response sent to customer
+
+created_at:
+  - Type: TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Purpose: Message submission timestamp
+  - Used for chronological ordering
+
+7. PROPERTY_PURCHASES TABLE
+===========================
+Purpose: Records completed property purchases after token payment
+
+CREATE TABLE IF NOT EXISTS property_purchases (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  property_id INT NOT NULL,
+  token_payment_id INT NOT NULL,
+  purchase_price DECIMAL(12,2) NOT NULL,
+  purchase_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  status ENUM('completed','cancelled') DEFAULT 'completed',
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (property_id) REFERENCES properties(id) ON DELETE CASCADE,
+  FOREIGN KEY (token_payment_id) REFERENCES token_payments(id) ON DELETE CASCADE
+);
+
+FIELD ANALYSIS:
+--------------
+id:
+  - Type: INT PRIMARY KEY AUTO_INCREMENT
+  - Purpose: Unique identifier for each purchase
+
+user_id:
+  - Type: INT NOT NULL
+  - Purpose: Buyer identification
+  - Links to users.id
+  - Required field
+
+property_id:
+  - Type: INT NOT NULL
+  - Purpose: Purchased property identification
+  - Links to properties.id
+  - Required field
+
+token_payment_id:
+  - Type: INT NOT NULL
+  - Purpose: Links to original token payment
+  - Connects purchase to reservation
+  - Ensures purchase follows proper workflow
+
+purchase_price:
+  - Type: DECIMAL(12,2) NOT NULL
+  - Purpose: Final purchase amount
+  - Records actual price paid
+  - May differ from listed price due to negotiations
+
+purchase_date:
+  - Type: TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  - Purpose: Purchase completion timestamp
+  - Used for ownership transfer date
+
+status:
+  - Type: ENUM('completed','cancelled') DEFAULT 'completed'
+  - Purpose: Purchase status
+  - completed: Purchase finalized
+  - cancelled: Purchase cancelled (rare)
+
+FOREIGN KEY CONSTRAINTS:
+-----------------------
+All three foreign keys use CASCADE delete:
+- Maintains data integrity across related tables
+- Ensures consistent data when records are deleted
+- Prevents orphaned purchase records
+
+===============================================================================
+                              SAMPLE DATA ANALYSIS
+===============================================================================
+
+SAMPLE PROPERTIES
+=================
+The database includes 6 sample properties for testing and demonstration:
+
+1. Luxury Villa in Bandra (Mumbai)
+   - Price: ₹1,50,00,000 (1.5 Crores)
+   - Token: ₹7,50,000 (5% of price)
+   - Type: Villa, 4BHK, 2500 sqft
+
+2. Modern Apartment in Andheri (Mumbai)
+   - Price: ₹85,00,000 (85 Lakhs)
+   - Token: ₹4,25,000 (5% of price)
+   - Type: Apartment, 3BHK, 1200 sqft
+
+3. Cozy Flat in Pune
+   - Price: ₹65,00,000 (65 Lakhs)
+   - Token: ₹3,25,000 (5% of price)
+   - Type: Flat, 2BHK, 900 sqft
+
+4. Premium Plot in Gurgaon
+   - Price: ₹1,20,00,000 (1.2 Crores)
+   - Token: ₹6,00,000 (5% of price)
+   - Type: Plot, 2000 sqft (no bedrooms/bathrooms)
+
+5. Sea View Apartment in Worli (Mumbai)
+   - Price: ₹2,50,00,000 (2.5 Crores)
+   - Token: ₹12,50,000 (5% of price)
+   - Type: Apartment, 3BHK, 1800 sqft
+
+6. Budget Flat in Thane
+   - Price: ₹35,00,000 (35 Lakhs)
+   - Token: ₹1,75,000 (5% of price)
+   - Type: Flat, 1BHK, 600 sqft
+
+SAMPLE DATA INSIGHTS:
+--------------------
+- Covers diverse price ranges (₹35L to ₹2.5Cr)
+- Multiple cities (Mumbai, Pune, Gurgaon, Thane)
+- Various property types (villa, apartment, flat, plot)
+- Different sizes (600 to 2500 sqft)
+- All properties have custom token amounts (5% of price)
+
+===============================================================================
+                              RELATIONSHIP ANALYSIS
+===============================================================================
+
+DATABASE RELATIONSHIPS
+======================
+
+1. USERS → TOKEN_PAYMENTS (One-to-Many)
+   - One user can make multiple token payments
+   - Each payment belongs to exactly one user
+   - CASCADE delete removes user's payments when user deleted
+
+2. PROPERTIES → TOKEN_PAYMENTS (One-to-Many)
+   - One property can have multiple token payments (from different users)
+   - Each payment is for exactly one property
+   - CASCADE delete removes property's payments when property deleted
+
+3. PROPERTIES → PROPERTY_IMAGES (One-to-Many)
+   - One property can have multiple images
+   - Each image belongs to exactly one property
+   - CASCADE delete removes property's images when property deleted
+
+4. USERS → PROPERTY_PURCHASES (One-to-Many)
+   - One user can purchase multiple properties
+   - Each purchase belongs to exactly one user
+   - CASCADE delete removes user's purchases when user deleted
+
+5. PROPERTIES → PROPERTY_PURCHASES (One-to-Many)
+   - One property can be purchased multiple times (rare, but possible)
+   - Each purchase is for exactly one property
+   - CASCADE delete removes property's purchases when property deleted
+
+6. TOKEN_PAYMENTS → PROPERTY_PURCHASES (One-to-One)
+   - Each successful token payment can lead to one purchase
+   - Each purchase is linked to exactly one token payment
+   - Ensures purchase workflow integrity
+
+DATA INTEGRITY FEATURES
+=======================
+
+1. PRIMARY KEYS
+   - All tables have auto-incrementing integer primary keys
+   - Ensures unique record identification
+   - Optimizes query performance
+
+2. FOREIGN KEY CONSTRAINTS
+   - Maintains referential integrity across tables
+   - Prevents orphaned records
+   - CASCADE deletes maintain consistency
+
+3. UNIQUE CONSTRAINTS
+   - users.email: Prevents duplicate user accounts
+   - Ensures data uniqueness where required
+
+4. NOT NULL CONSTRAINTS
+   - Critical fields marked as NOT NULL
+   - Prevents incomplete records
+   - Ensures data completeness
+
+5. DEFAULT VALUES
+   - Sensible defaults for optional fields
+   - Automatic timestamp generation
+   - Reduces data entry errors
+
+6. ENUM CONSTRAINTS
+   - Controlled vocabulary for status fields
+   - Prevents invalid data entry
+   - Ensures data consistency
+
+===============================================================================
+                              PERFORMANCE CONSIDERATIONS
+===============================================================================
+
+INDEXING RECOMMENDATIONS
+========================
+
+Current Indexes (Automatic):
+- Primary keys (id columns) - automatically indexed
+- Unique constraints (users.email) - automatically indexed
+- Foreign keys - should be indexed for performance
+
+Recommended Additional Indexes:
+CREATE INDEX idx_properties_city ON properties(city);
+CREATE INDEX idx_properties_status ON properties(status);
+CREATE INDEX idx_properties_type ON properties(property_type);
+CREATE INDEX idx_properties_price ON properties(main_price);
+CREATE INDEX idx_token_payments_status ON token_payments(status);
+CREATE INDEX idx_token_payments_user ON token_payments(user_id);
+CREATE INDEX idx_contact_messages_status ON contact_messages(status);
+
+QUERY OPTIMIZATION
+==================
+
+1. Property Search Queries
+   - Index on city, status, property_type for filtering
+   - Composite index for multi-column WHERE clauses
+   - LIMIT clauses for pagination
+
+2. User-Related Queries
+   - Index on user_id in payment tables
+   - Efficient joins between users and their data
+
+3. Admin Queries
+   - Status-based filtering needs indexed status columns
+   - Date-based sorting uses created_at timestamps
+
+STORAGE CONSIDERATIONS
+=====================
+
+1. Text Fields
+   - description and address use TEXT type
+   - Consider length limits for very long content
+   - May need full-text indexing for search
+
+2. Decimal Fields
+   - Financial data uses DECIMAL for precision
+   - Avoids floating-point rounding errors
+   - Sufficient precision for Indian currency
+
+3. File Paths
+   - Image paths stored as VARCHAR(255)
+   - Consider moving to cloud storage for scalability
+   - May need longer paths for cloud URLs
+
+===============================================================================
+                              SECURITY CONSIDERATIONS
+===============================================================================
+
+DATA SECURITY
+=============
+
+1. Password Storage
+   - Passwords stored as hashes, never plain text
+   - Uses PHP password_hash() with bcrypt
+   - Salt automatically generated and stored
+
+2. SQL Injection Prevention
+   - Database design supports prepared statements
+   - No dynamic SQL construction needed
+   - Parameterized queries throughout application
+
+3. Data Validation
+   - ENUM constraints prevent invalid status values
+   - NOT NULL constraints ensure required data
+   - Foreign keys maintain referential integrity
+
+4. Access Control
+   - Role-based access through users.role field
+   - Admin vs customer permissions
+   - Sensitive operations require admin role
+
+PRIVACY CONSIDERATIONS
+=====================
+
+1. Personal Data
+   - User names, emails, phones stored securely
+   - Contact messages contain personal information
+   - Consider GDPR compliance for international users
+
+2. Financial Data
+   - Payment amounts and references stored
+   - Purchase history maintained
+   - Audit trail for transactions
+
+3. Data Retention
+   - Consider policies for old data cleanup
+   - Archive vs delete strategies
+   - Compliance with local regulations
+
+===============================================================================
+                              MAINTENANCE PROCEDURES
+===============================================================================
+
+REGULAR MAINTENANCE
+==================
+
+1. Database Backups
+   - Regular automated backups recommended
+   - Test restore procedures periodically
+   - Store backups securely off-site
+
+2. Performance Monitoring
+   - Monitor query performance regularly
+   - Analyze slow query logs
+   - Update statistics for query optimizer
+
+3. Data Cleanup
+   - Archive old token payments periodically
+   - Clean up failed payment records
+   - Remove old contact messages after resolution
+
+4. Index Maintenance
+   - Monitor index usage and effectiveness
+   - Add indexes for new query patterns
+   - Remove unused indexes to save space
+
+TROUBLESHOOTING
+===============
+
+Common Issues and Solutions:
+
+1. Foreign Key Constraint Errors
+   - Check referenced records exist before insertion
+   - Verify CASCADE delete behavior
+   - Review relationship integrity
+
+2. Duplicate Key Errors
+   - Check UNIQUE constraints (email duplicates)
+   - Verify primary key generation
+   - Handle race conditions in application
+
+3. Performance Issues
+   - Add missing indexes for slow queries
+   - Optimize WHERE clause conditions
+   - Consider query result caching
+
+4. Data Inconsistency
+   - Run integrity checks regularly
+   - Verify foreign key relationships
+   - Check ENUM value consistency
+
+===============================================================================
+This comprehensive documentation covers all aspects of the EstateHub database
+structure, relationships, and maintenance considerations.
+===============================================================================

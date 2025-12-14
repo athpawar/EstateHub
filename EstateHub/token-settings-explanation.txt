@@ -1,0 +1,303 @@
+===============================================================================
+                        ESTATEHUB TOKEN SETTINGS SYSTEM
+                           Comprehensive Documentation
+===============================================================================
+
+OVERVIEW
+========
+The Token Settings system in EstateHub is a flexible configuration mechanism that 
+allows administrators to control how token amounts are calculated for property 
+reservations. This system supports two calculation methods: fixed amounts and 
+percentage-based calculations.
+
+TOKEN SYSTEM PURPOSE
+===================
+The token system serves as a property reservation mechanism where:
+- Customers pay a small "token amount" to reserve a property
+- This prevents other customers from booking the same property
+- After token payment, customers can complete the full property purchase
+- Token amount is deducted from the final property price
+
+HOW TOKEN SETTINGS WORK
+=======================
+
+1. CALCULATION METHODS
+   -------------------
+   The system supports two token calculation methods:
+
+   A) FIXED AMOUNT METHOD (Default)
+      - Admin sets a fixed token amount (e.g., ₹5,000)
+      - ALL properties use this same token amount
+      - Simple and consistent across all properties
+      - Example: Every property requires ₹5,000 token regardless of price
+
+   B) PERCENTAGE-BASED METHOD
+      - Admin sets a percentage (e.g., 5%)
+      - Token amount = Property Price × Percentage
+      - Different token amounts based on property value
+      - Example: 5% of ₹1,000,000 property = ₹50,000 token
+
+2. PRIORITY SYSTEM
+   ---------------
+   The token calculation follows this priority order:
+
+   Priority 1: Individual Property Token Amount
+   - If a property has a specific token_amount set in database
+   - This overrides all global settings
+   - Used for special properties with custom token requirements
+
+   Priority 2: Global Token Settings
+   - Uses the token_settings table configuration
+   - Either fixed amount or percentage-based
+   - Applies to all properties without individual token amounts
+
+   Priority 3: Default Fallback
+   - If no settings exist, returns ₹0.00
+   - Prevents system errors
+
+TECHNICAL IMPLEMENTATION
+========================
+
+1. DATABASE STRUCTURE
+   ------------------
+   Table: token_settings
+   - id: Primary key (auto-increment)
+   - default_token_amount: Fixed amount in rupees (DECIMAL 10,2)
+   - is_percentage: Boolean flag (1 = percentage, 0 = fixed)
+   - percentage_value: Percentage value (DECIMAL 5,2)
+   - updated_at: Timestamp of last modification
+
+   Example Records:
+   ID | default_token_amount | is_percentage | percentage_value | updated_at
+   1  | 5000.00             | 0             | 5.00            | 2024-12-14
+   2  | 10000.00            | 1             | 3.50            | 2024-12-14
+
+2. CALCULATION FUNCTION
+   --------------------
+   Function: compute_token_amount($property)
+   Location: includes/config.php
+
+   Logic Flow:
+   Step 1: Check if property has individual token_amount
+           IF property['token_amount'] > 0 THEN
+               RETURN property['token_amount']
+   
+   Step 2: Get latest token settings from database
+           SELECT * FROM token_settings ORDER BY id DESC LIMIT 1
+   
+   Step 3: Apply calculation method
+           IF is_percentage = 1 THEN
+               token = property_price × (percentage_value ÷ 100)
+               RETURN ROUND(token, 2)
+           ELSE
+               RETURN default_token_amount
+
+3. ADMIN INTERFACE
+   ---------------
+   File: admin/token-settings.php
+   
+   Features:
+   - View current token settings
+   - Toggle between fixed and percentage methods
+   - Set default token amount for fixed method
+   - Set percentage value for percentage method
+   - CSRF protection for security
+   - Real-time preview of settings
+
+USAGE SCENARIOS
+===============
+
+SCENARIO 1: FIXED TOKEN AMOUNT
+------------------------------
+Configuration:
+- is_percentage = 0 (unchecked)
+- default_token_amount = 5000.00
+- percentage_value = 5.00 (ignored)
+
+Results:
+- Property A (₹1,000,000) → Token: ₹5,000
+- Property B (₹5,000,000) → Token: ₹5,000  
+- Property C (₹500,000) → Token: ₹5,000
+- All properties have same token amount
+
+Use Case: Simple, consistent token amounts across all properties
+
+SCENARIO 2: PERCENTAGE-BASED TOKEN
+----------------------------------
+Configuration:
+- is_percentage = 1 (checked)
+- default_token_amount = 5000.00 (ignored)
+- percentage_value = 5.00
+
+Results:
+- Property A (₹1,000,000) → Token: ₹50,000 (5% of 1M)
+- Property B (₹5,000,000) → Token: ₹250,000 (5% of 5M)
+- Property C (₹500,000) → Token: ₹25,000 (5% of 500K)
+- Token amounts proportional to property values
+
+Use Case: Fair token amounts based on property value
+
+SCENARIO 3: MIXED APPROACH
+--------------------------
+Configuration:
+- Global Setting: 5% percentage-based
+- Property A: Custom token_amount = 75000.00
+- Property B: No custom amount (uses global)
+- Property C: No custom amount (uses global)
+
+Results:
+- Property A (₹2,000,000) → Token: ₹75,000 (custom override)
+- Property B (₹1,000,000) → Token: ₹50,000 (5% global setting)
+- Property C (₹3,000,000) → Token: ₹150,000 (5% global setting)
+
+Use Case: Most properties use global settings, special properties have custom amounts
+
+ADMIN WORKFLOW
+==============
+
+1. ACCESSING TOKEN SETTINGS
+   -------------------------
+   - Login to admin panel: admin@estate.com / Admin@12345
+   - Navigate to Admin Dashboard
+   - Click "Token Settings" button
+   - Or visit: /EstateHub/admin/token-settings.php
+
+2. CONFIGURING FIXED AMOUNT
+   -------------------------
+   Step 1: Uncheck "Percentage based" checkbox
+   Step 2: Enter desired amount in "Default token amount" field
+           Example: 5000 (for ₹5,000)
+   Step 3: Click "Save" button
+   Step 4: System applies to all new token calculations
+
+3. CONFIGURING PERCENTAGE-BASED
+   ------------------------------
+   Step 1: Check "Percentage based" checkbox
+   Step 2: Enter percentage in "Percentage value" field
+           Example: 5.00 (for 5%)
+   Step 3: Click "Save" button
+   Step 4: System calculates tokens as percentage of property price
+
+4. TESTING CONFIGURATION
+   ----------------------
+   - Visit property pages to see calculated token amounts
+   - Test token payment process
+   - Verify calculations match expected results
+   - Check user dashboard for payment records
+
+BUSINESS IMPACT
+===============
+
+1. REVENUE OPTIMIZATION
+   --------------------
+   - Percentage-based: Higher tokens for expensive properties
+   - Fixed amount: Predictable token revenue
+   - Custom amounts: Special pricing for premium properties
+
+2. CUSTOMER EXPERIENCE
+   --------------------
+   - Fair token amounts relative to property value
+   - Clear token requirements before payment
+   - Consistent calculation across platform
+
+3. OPERATIONAL EFFICIENCY
+   ----------------------
+   - Centralized token management
+   - Easy configuration changes
+   - No code changes required for adjustments
+
+SECURITY CONSIDERATIONS
+=======================
+
+1. ACCESS CONTROL
+   ---------------
+   - Only admin users can modify token settings
+   - require_admin() function enforces access control
+   - Session-based authentication required
+
+2. DATA VALIDATION
+   ----------------
+   - CSRF token protection on form submissions
+   - Input validation for numeric values
+   - Prepared statements prevent SQL injection
+
+3. AUDIT TRAIL
+   -------------
+   - updated_at timestamp tracks changes
+   - Database logs all modifications
+   - Admin activity can be monitored
+
+TROUBLESHOOTING
+===============
+
+ISSUE: Token amounts showing as ₹0.00
+SOLUTION: 
+- Check if token_settings table has records
+- Run setup-database.php to initialize default settings
+- Verify database connection in includes/config.php
+
+ISSUE: Percentage calculations incorrect
+SOLUTION:
+- Verify is_percentage flag is set correctly (1 for percentage)
+- Check percentage_value is decimal (5.00 not 5)
+- Ensure property main_price is valid number
+
+ISSUE: Custom property tokens not working
+SOLUTION:
+- Check property table token_amount column
+- Verify token_amount > 0 for custom amounts
+- Clear any cached data
+
+ISSUE: Settings not saving
+SOLUTION:
+- Verify CSRF token is included in form
+- Check database write permissions
+- Review error logs for SQL errors
+
+MAINTENANCE NOTES
+=================
+
+1. REGULAR MONITORING
+   ------------------
+   - Review token amounts quarterly
+   - Analyze customer feedback on token pricing
+   - Monitor conversion rates from token to purchase
+
+2. PERFORMANCE OPTIMIZATION
+   -------------------------
+   - Consider caching token settings for high traffic
+   - Index token_settings table for faster queries
+   - Monitor compute_token_amount() function performance
+
+3. FUTURE ENHANCEMENTS
+   --------------------
+   - Multiple percentage tiers based on property value
+   - City-specific token settings
+   - Time-based token adjustments (seasonal pricing)
+   - Integration with external pricing APIs
+
+EXAMPLE CALCULATIONS
+====================
+
+Fixed Amount Example (₹5,000):
+Property Price: ₹1,500,000
+Token Setting: Fixed ₹5,000
+Calculation: token = 5000
+Result: ₹5,000 token required
+
+Percentage Example (3.5%):
+Property Price: ₹2,000,000  
+Token Setting: 3.5% percentage
+Calculation: token = 2,000,000 × (3.5 ÷ 100) = 70,000
+Result: ₹70,000 token required
+
+Custom Override Example:
+Property Price: ₹3,000,000
+Global Setting: 5% percentage (would be ₹150,000)
+Custom Token: ₹100,000 (set in property record)
+Result: ₹100,000 token required (custom overrides global)
+
+===============================================================================
+This documentation covers the complete Token Settings system functionality.
+For technical support, refer to the admin panel or contact system administrator.
+===============================================================================

@@ -1,0 +1,3 @@
+## Default Admin
+- Email: `admin@estate.com`
+- Password: `Admin@12345`
